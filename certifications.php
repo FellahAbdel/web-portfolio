@@ -24,8 +24,8 @@ $certsPage = $trad['certifications_page'];
 
 <head>
   <?php require_once './assets/templates/head.php' ?>
-  <link rel="stylesheet" href="assets/css/shared.css" />
-  <link rel="stylesheet" href="assets/css/certifications.css" />
+  <link rel="stylesheet" href="assets/css/shared.css?v=<?= filemtime(__DIR__ . '/assets/css/shared.css') ?>" />
+  <link rel="stylesheet" href="assets/css/certifications.css?v=<?= filemtime(__DIR__ . '/assets/css/certifications.css') ?>" />
   <title>Certifications | Abdoul Aziz DIALLO</title>
 </head>
 
@@ -51,6 +51,7 @@ $certsPage = $trad['certifications_page'];
         <button class="filter-btn active" data-filter="all"><?= $certsPage['filter_all'] ?></button>
         <button class="filter-btn" data-filter="web"><?= $certsPage['filter_web'] ?></button>
         <button class="filter-btn" data-filter="devops"><?= $certsPage['filter_devops'] ?></button>
+        <button class="filter-btn" data-filter="ai"><?= $certsPage['filter_ai'] ?></button>
         <button class="filter-btn" data-filter="lang"><?= $certsPage['filter_lang'] ?></button>
       </div>
 
@@ -107,18 +108,36 @@ $certsPage = $trad['certifications_page'];
                     <?php endforeach; ?>
                   </div>
 
-                  <!-- Footer row: ID & Verification link -->
+                  <!-- Footer row: ID & actions -->
                   <div class="cert-footer-row">
                     <span class="cert-id-tag">
                       <i class="mdi mdi-shield-check-outline"></i>
                       ID: <?= htmlspecialchars($cert['credential_id']) ?>
                     </span>
-                    <?php if (isset($cert['verify_url'])) : ?>
-                      <a href="<?= htmlspecialchars($cert['verify_url']) ?>" target="_blank" rel="noopener noreferrer" class="cert-verify-link">
-                        <span><?= $certsPage['verify_button'] ?></span>
-                        <i class="mdi mdi-open-in-new"></i>
-                      </a>
-                    <?php endif; ?>
+                    <div class="cert-footer-actions">
+                      <?php if (!empty($cert['badge_image'])) : ?>
+                        <button
+                          type="button"
+                          class="cert-badge-btn"
+                          data-badge-src="<?= htmlspecialchars($cert['badge_image']) ?>"
+                          data-badge-title="<?= htmlspecialchars($cert['title']) ?>"
+                          data-badge-issuer="<?= htmlspecialchars($cert['issuer']) ?>"
+                          data-badge-date="<?= htmlspecialchars($cert['date']) ?>"
+                          data-badge-verify="<?= htmlspecialchars($cert['verify_url'] ?? '') ?>"
+                          aria-haspopup="dialog"
+                          aria-controls="cert-badge-modal"
+                        >
+                          <i class="mdi mdi-badge-account-horizontal-outline"></i>
+                          <span><?= $certsPage['view_badge'] ?></span>
+                        </button>
+                      <?php endif; ?>
+                      <?php if (isset($cert['verify_url'])) : ?>
+                        <a href="<?= htmlspecialchars($cert['verify_url']) ?>" target="_blank" rel="noopener noreferrer" class="cert-verify-link">
+                          <span><?= $certsPage['verify_button'] ?></span>
+                          <i class="mdi mdi-open-in-new"></i>
+                        </a>
+                      <?php endif; ?>
+                    </div>
                   </div>
                 </div>
 
@@ -130,6 +149,50 @@ $certsPage = $trad['certifications_page'];
       </div>
     </div>
   </main>
+
+  <!-- Badge preview modal -->
+  <dialog class="cert-badge-modal" id="cert-badge-modal" aria-labelledby="cert-badge-modal-title">
+    <div class="cert-badge-modal-inner">
+      <div class="cert-badge-modal-header">
+        <div class="cert-badge-modal-heading">
+          <span class="cert-badge-modal-icon" aria-hidden="true">
+            <i class="mdi mdi-badge-account-horizontal-outline"></i>
+          </span>
+          <div>
+            <span class="cert-badge-modal-eyebrow"><?= $certsPage['badge_modal_title'] ?></span>
+            <h3 id="cert-badge-modal-title"></h3>
+          </div>
+        </div>
+        <button type="button" class="cert-badge-modal-close" id="cert-badge-modal-close" aria-label="<?= $certsPage['close_button'] ?>">
+          <i class="mdi mdi-close" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="cert-badge-modal-body">
+        <div class="cert-badge-stage">
+          <span class="cert-badge-stage-glow" aria-hidden="true"></span>
+          <img id="cert-badge-modal-img" alt="" />
+        </div>
+      </div>
+
+      <div class="cert-badge-modal-footer">
+        <div class="cert-badge-modal-meta">
+          <span>
+            <i class="mdi mdi-office-building-outline" aria-hidden="true"></i>
+            <span id="cert-badge-modal-issuer"></span>
+          </span>
+          <span>
+            <i class="mdi mdi-calendar-check-outline" aria-hidden="true"></i>
+            <span id="cert-badge-modal-date"></span>
+          </span>
+        </div>
+        <a href="#" id="cert-badge-modal-verify" class="cert-badge-modal-verify" target="_blank" rel="noopener noreferrer" hidden>
+          <span><?= $certsPage['verify_button'] ?></span>
+          <i class="mdi mdi-open-in-new" aria-hidden="true"></i>
+        </a>
+      </div>
+    </div>
+  </dialog>
 
   <?php require_once './assets/templates/footer.php' ?>
 
@@ -156,8 +219,10 @@ $certsPage = $trad['certifications_page'];
           const category = btn.getAttribute('data-filter');
 
           certItems.forEach(item => {
-            if (category === 'all' || item.getAttribute('data-category') === category) {
+            const categories = (item.getAttribute('data-category') || '').split(/\s+/);
+            if (category === 'all' || categories.includes(category)) {
               item.classList.remove('hidden');
+              item.classList.add('is-visible');
             } else {
               item.classList.add('hidden');
             }
@@ -176,6 +241,60 @@ $certsPage = $trad['certifications_page'];
         viewGridBtn.classList.add('active');
         viewTimelineBtn.classList.remove('active');
         timelineWrapper.classList.add('cert-grid-mode');
+      });
+
+      // Badge Preview Modal
+      const badgeModal = document.getElementById('cert-badge-modal');
+      const badgeModalImg = document.getElementById('cert-badge-modal-img');
+      const badgeModalTitle = document.getElementById('cert-badge-modal-title');
+      const badgeModalIssuer = document.getElementById('cert-badge-modal-issuer');
+      const badgeModalDate = document.getElementById('cert-badge-modal-date');
+      const badgeModalVerify = document.getElementById('cert-badge-modal-verify');
+      const badgeModalClose = document.getElementById('cert-badge-modal-close');
+      const badgeButtons = document.querySelectorAll('.cert-badge-btn');
+
+      const closeBadgeModal = () => {
+        badgeModal.close();
+        document.body.classList.remove('cert-modal-open');
+      };
+
+      badgeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const verifyUrl = btn.dataset.badgeVerify;
+
+          badgeModalImg.src = btn.dataset.badgeSrc;
+          badgeModalImg.alt = btn.dataset.badgeTitle;
+          badgeModalTitle.textContent = btn.dataset.badgeTitle;
+          badgeModalIssuer.textContent = btn.dataset.badgeIssuer;
+          badgeModalDate.textContent = btn.dataset.badgeDate;
+
+          if (verifyUrl) {
+            badgeModalVerify.href = verifyUrl;
+            badgeModalVerify.hidden = false;
+          } else {
+            badgeModalVerify.removeAttribute('href');
+            badgeModalVerify.hidden = true;
+          }
+
+          if (!badgeModal.open) {
+            badgeModal.showModal();
+          }
+          document.body.classList.add('cert-modal-open');
+        });
+      });
+
+      badgeModalClose.addEventListener('click', closeBadgeModal);
+
+      // Close when clicking the backdrop
+      badgeModal.addEventListener('click', (event) => {
+        if (event.target === badgeModal) {
+          closeBadgeModal();
+        }
+      });
+
+      // Keep the body scroll lock in sync (Esc key, etc.)
+      badgeModal.addEventListener('close', () => {
+        document.body.classList.remove('cert-modal-open');
       });
     });
   </script>
